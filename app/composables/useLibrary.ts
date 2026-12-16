@@ -3,6 +3,7 @@ import {toRaw} from 'vue';
 import {useI18n} from 'vue-i18n';
 import {messages} from '../../shared/i18n';
 import {playlistTracks} from '../../shared/playlist';
+import {readRecentFolderSummaries} from '../platform/browserStorage';
 import {getPlayerApi} from '../utils/playerApi';
 
 interface IProgressMutation {
@@ -36,7 +37,7 @@ interface IProgressWrite {
 
 export function useLibrary() {
   const {t, locale} = useI18n();
-  const recentFolders = useState<IRecentFolderSummary[]>('evb-player-recent', () => []);
+  const recentFolders = useState<IRecentFolderSummary[]>('evb-player-recent', () => (typeof window === 'undefined' || window.evbPlayer ? [] : readRecentFolderSummaries()));
   const openFolders = useState<IFolder[]>('evb-player-open', () => []);
   const activeTab = useState<string>('evb-player-active-tab', () => 'library');
   const playbackFolderId = useState<string | null>('evb-player-playback-folder', () => null);
