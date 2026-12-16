@@ -14,7 +14,7 @@ import type {
   TMenuAction,
 } from '../../shared/types';
 import {isSupportedLocale, resolveSupportedLocale} from '../../shared/i18n';
-import {isTheme, readCookieValue, THEME_COOKIE, writeBrowserCookie} from '../../shared/theme';
+import {BROWSER_SETTINGS_KEY, isTheme} from '../../shared/theme';
 import {
   isPlainRecord,
   isStoredIdentifier,
@@ -59,7 +59,7 @@ interface IPermissionDirectoryHandle extends FileSystemDirectoryHandle {
 }
 
 const STATE_KEY = 'evb-player-web-state';
-const SETTINGS_KEY = 'evb-player-web-settings';
+const SETTINGS_KEY = BROWSER_SETTINGS_KEY;
 const PLAYLISTS_KEY = 'evb-player-web-playlists';
 const stateDefault = (): IStoredBrowserState => ({recentFolders: [], progress: Object.create(null) as Record<string, TFolderProgress>, lastFolderId: null});
 let browserState: IStoredBrowserState | null = null;
@@ -125,11 +125,6 @@ function defaultSettings(): IPlayerSettings {
   };
 }
 
-function readThemeCookie() {
-  const theme = readCookieValue(document.cookie, THEME_COOKIE);
-  return isTheme(theme) ? theme : undefined;
-}
-
 function readStoredSettings() {
   if (browserSettings) {
     return browserSettings;
@@ -151,7 +146,7 @@ function readStoredSettings() {
       return browserSettings;
     }
     browserSettings = {
-      theme: readThemeCookie(),
+      theme: isTheme(parsed.theme) ? parsed.theme : undefined,
       locale: parsed.locale as TLocale,
       skippedUpdateVersion: typeof parsed.skippedUpdateVersion === 'string' ? parsed.skippedUpdateVersion : null,
     };
@@ -167,9 +162,7 @@ function writeStoredSettings() {
     return;
   }
   try {
-    const savedSettings = {...readStoredSettings()};
-    delete savedSettings.theme;
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(savedSettings));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(readStoredSettings()));
   } catch {
     settingsCanBeWritten = false;
   }
@@ -501,7 +494,6 @@ export const browserPlayerApi: IPlayerApi = {
     return {...readStoredSettings()};
   },
   async setTheme(theme: TTheme) {
-    writeBrowserCookie(THEME_COOKIE, theme);
     readStoredSettings().theme = theme;
     writeStoredSettings();
   },
