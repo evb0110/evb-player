@@ -1,4 +1,3 @@
-import {parseBlob} from 'music-metadata';
 import type {
   IFolder,
   IMediaTrack,
@@ -37,12 +36,7 @@ import {
   getAllDirectoryHandles,
   putDirectoryHandle,
 } from './browserDirectoryStorage';
-
-interface IStoredBrowserState {
-  recentFolders: IRecentFolder[];
-  progress: Record<string, TFolderProgress>;
-  lastFolderId: string | null;
-}
+import {readRecentFolderSummaries, readStoredSettings, readStoredState, writeStoredSettings, writeStoredState} from './browserStorage';
 
 interface IScannedFile {
   file: File;
@@ -58,115 +52,11 @@ interface IPermissionDirectoryHandle extends FileSystemDirectoryHandle {
   requestPermission(options: {mode: 'read'}): Promise<PermissionState>;
 }
 
-const STATE_KEY = 'evb-player-web-state';
-const SETTINGS_KEY = BROWSER_SETTINGS_KEY;
 const PLAYLISTS_KEY = 'evb-player-web-playlists';
-const stateDefault = (): IStoredBrowserState => ({recentFolders: [], progress: Object.create(null) as Record<string, TFolderProgress>, lastFolderId: null});
-let browserState: IStoredBrowserState | null = null;
-let stateCanBeWritten = true;
-let browserSettings: IPlayerSettings | null = null;
-let settingsCanBeWritten = true;
 let browserPlaylists: Record<string, IPlaylist> | null = null;
 let playlistsCanBeWritten = true;
 const mediaUrlsByFolder = new Map<string, Set<string>>();
 const idleUpdateStatus: IUpdateStatus = {phase: 'idle', currentVersion: '', manual: false, requiresPassword: false};
-
-function readStoredState() {
-  if (browserState) {
-    return browserState;
-  }
-  try {
-    const saved = localStorage.getItem(STATE_KEY);
-    if (saved === null) {
-      browserState = stateDefault();
-      return browserState;
-    }
-    const parsed: unknown = JSON.parse(saved);
-    if (!isPlainRecord(parsed) || !isPlainRecord(parsed.progress)) {
-      stateCanBeWritten = false;
-      browserState = stateDefault();
-      return browserState;
-    }
-    if (!Array.isArray(parsed.recentFolders)) {
-      stateCanBeWritten = false;
-      browserState = stateDefault();
-      return browserState;
-    }
-    const recentFolders = sanitizeRecentFolders(parsed.recentFolders, () => true);
-    const lastFolderId = parsed.lastFolderId;
-    if (lastFolderId !== null && !isStoredIdentifier(lastFolderId)) {
-      stateCanBeWritten = false;
-      browserState = stateDefault();
-      return browserState;
-    }
-    browserState = {recentFolders, progress: sanitizeProgress(parsed.progress), lastFolderId};
-  } catch {
-    stateCanBeWritten = false;
-    browserState = stateDefault();
-  }
-  return browserState;
-}
-
-function writeStoredState() {
-  if (!stateCanBeWritten) {
-    return;
-  }
-  try {
-    localStorage.setItem(STATE_KEY, JSON.stringify(readStoredState()));
-  } catch {
-    stateCanBeWritten = false;
-  }
-}
-
-function defaultSettings(): IPlayerSettings {
-  return {
-    locale: resolveSupportedLocale(navigator.languages.length ? navigator.languages : [navigator.language]),
-    skippedUpdateVersion: null,
-  };
-}
-
-function readStoredSettings() {
-  if (browserSettings) {
-    return browserSettings;
-  }
-  try {
-    const saved = localStorage.getItem(SETTINGS_KEY);
-    if (saved === null) {
-      browserSettings = defaultSettings();
-      return browserSettings;
-    }
-    const parsed: unknown = JSON.parse(saved);
-    if (!isPlainRecord(parsed)
-      || !isSupportedLocale(parsed.locale)
-      || (parsed.skippedUpdateVersion !== undefined
-        && parsed.skippedUpdateVersion !== null
-        && (typeof parsed.skippedUpdateVersion !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(parsed.skippedUpdateVersion)))) {
-      settingsCanBeWritten = false;
-      browserSettings = defaultSettings();
-      return browserSettings;
-    }
-    browserSettings = {
-      theme: isTheme(parsed.theme) ? parsed.theme : undefined,
-      locale: parsed.locale as TLocale,
-      skippedUpdateVersion: typeof parsed.skippedUpdateVersion === 'string' ? parsed.skippedUpdateVersion : null,
-    };
-  } catch {
-    settingsCanBeWritten = false;
-    browserSettings = defaultSettings();
-  }
-  return browserSettings;
-}
-
-function writeStoredSettings() {
-  if (!settingsCanBeWritten) {
-    return;
-  }
-  try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(readStoredSettings()));
-  } catch {
-    settingsCanBeWritten = false;
-  }
-}
 
 function readStoredPlaylists() {
   if (browserPlaylists) {
@@ -242,6 +132,7 @@ async function readDurations(files: IScannedFile[]) {
     const batch = files.slice(index, index + 4);
     const results = await Promise.all(batch.map(async ({file, relativePath}) => {
       try {
+        const {parseBlob} = await import('music-metadata');
         const metadata = await parseBlob(file, {duration: true, skipCovers: true});
         return metadata.format.duration && Number.isFinite(metadata.format.duration) && metadata.format.duration > 0
           ? {relativePath, duration: metadata.format.duration}
@@ -541,8 +432,7 @@ export const browserPlayerApi: IPlayerApi = {
     return scanDirectoryHandle(handle, folderId);
   },
   async getRecentFolders() {
-    const state = readStoredState();
-    return summarizeRecentFolders(state.recentFolders, state.progress);
+    return readRecentFolderSummaries();
   },
   async getFolderTracks(folderId: string, forFolderId: string) {
     return getLibraryFolderTracks(folderId, forFolderId);

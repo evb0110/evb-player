@@ -25,6 +25,7 @@ export default defineNuxtConfig({
   modules: ['@nuxt/ui'],
   css: ['~/assets/css/main.css'],
   ssr: false,
+  pages: false,
   devtools: {enabled: false},
   ui: {colorMode: false},
   // Ship every icon inside the app. The default provider for ssr: false fetches icons from the Iconify API at runtime.
@@ -65,6 +66,8 @@ export default defineNuxtConfig({
         if (typeof route.contents !== 'string' || !route.fileName?.endsWith('.html')) {
           return;
         }
+        // The app mounts within the entry module, so blocking render on it avoids painting an empty page first.
+        route.contents = route.contents.replace(/<script type="module" src="([^"]+)"/u, '<script type="module" blocking="render" src="$1"');
         for (const [, body] of route.contents.matchAll(inlineScriptPattern)) {
           scriptHashes.add(`'sha256-${createHash('sha256').update(body ?? '').digest('base64')}'`);
         }

@@ -3,6 +3,7 @@ import {createI18n} from 'vue-i18n';
 import {messages, pluralRules, resolveSupportedLocale} from '../../shared/i18n';
 import type {TTheme} from '../../shared/types';
 import {useActiveTheme} from '../composables/useActiveTheme';
+import {readStoredSettings} from '../platform/browserStorage';
 import {getPlayerApi} from '../utils/playerApi';
 
 export default defineNuxtPlugin(async (nuxtApp) => {
@@ -19,8 +20,12 @@ export default defineNuxtPlugin(async (nuxtApp) => {
   let theme: TTheme | undefined;
   let locale = resolveSupportedLocale(navigator.languages.length ? navigator.languages : [navigator.language]);
   try {
-    const api = await getPlayerApi();
-    const settings = await api.getSettings();
+    // The browser version reads its settings synchronously, so the app mounts without waiting on a chunk.
+    let settings = readStoredSettings();
+    if (window.evbPlayer) {
+      const api = await getPlayerApi();
+      settings = await api.getSettings();
+    }
     theme = settings.theme;
     locale = settings.locale;
     themeState.setExplicitTheme(theme ?? null);
