@@ -1,6 +1,6 @@
 import {spawnSync} from 'node:child_process';
 
-const webEnvironment = {...process.env, EVB_PLAYER_WEB: '1', NITRO_PRESET: 'vercel'};
+const webEnvironment = {...process.env, EVB_PLAYER_WEB: '1', NITRO_PRESET: 'vercel-static'};
 // Refresh the root tsconfig's .nuxt references before a production build moves
 // its generated files into node_modules/.cache. Vercel can restore older types.
 const preparation = spawnSync('nuxi', ['prepare'], {
